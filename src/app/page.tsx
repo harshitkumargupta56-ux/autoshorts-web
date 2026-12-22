@@ -1,19 +1,79 @@
+"use client";
+
 import Link from "next/link";
-import { Suspense } from "react";
-import { ArrowRight, CheckCircle2, Play } from "lucide-react";
-import { AuthGate } from "@/components/AuthGate";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Loader2, Play } from "lucide-react";
 import { FormatSpotlight } from "@/components/FormatSpotlight";
 import { StudioShell } from "@/components/StudioShell";
 import { CHANNEL_PRESETS } from "@/lib/presets";
-import { getSessionCreator } from "@/lib/session";
-import { listChannelsByCreator, listJobsByCreator } from "@/lib/store";
 
-async function OverviewContent() {
-  const creator = (await getSessionCreator())!;
-  const [channels, jobs] = await Promise.all([
-    listChannelsByCreator(creator.id),
-    listJobsByCreator(creator.id, 10),
-  ]);
+interface CreatorInfo {
+  id: string;
+  email: string;
+  name: string;
+  hasGeminiKey: boolean;
+}
+
+interface ChannelSummary {
+  id: string;
+  schedule_enabled: boolean;
+}
+
+interface JobSummary {
+  id: string;
+  status: string;
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [creator, setCreator] = useState<CreatorInfo | null>(null);
+  const [channels, setChannels] = useState<ChannelSummary[]>([]);
+  const [jobs, setJobs] = useState<JobSummary[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const mRes = await fetch("/api/me");
+        const mData = (await mRes.json()) as { creator: CreatorInfo | null };
+        if (!mData.creator) {
+          router.replace("/login");
+          return;
+        }
+        if (!active) return;
+        setCreator(mData.creator);
+
+        const [cRes, jRes] = await Promise.all([fetch("/api/channels"), fetch("/api/jobs")]);
+        if (!active) return;
+        if (cRes.ok) {
+          const cData = (await cRes.json()) as { channels: ChannelSummary[] };
+          setChannels(cData.channels || []);
+        }
+        if (jRes.ok) {
+          const jData = (await jRes.json()) as { jobs: JobSummary[] };
+          setJobs(jData.jobs || []);
+        }
+      } catch {
+        // Keep current view if transient network error occurs
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  if (loading || !creator) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-white text-sm text-[#575652] gap-2">
+        <Loader2 className="h-4 w-4 animate-spin text-[#266ACA]" />
+        Loading studio...
+      </div>
+    );
+  }
 
   const activeChannels = channels.filter((c) => c.schedule_enabled).length;
   const completedCount = jobs.filter((j) => j.status === "completed").length;
@@ -57,7 +117,7 @@ async function OverviewContent() {
                 Gemini Key
               </div>
               <div className="mt-1 flex items-center gap-2 text-base font-bold">
-                {creator.gemini_api_key_enc ? (
+                {creator.hasGeminiKey ? (
                   <>
                     <span>Connected</span>
                     <CheckCircle2 className="h-4 w-4 text-emerald-400" />
@@ -266,21 +326,5 @@ async function OverviewContent() {
         </div>
       </section>
     </StudioShell>
-  );
-}
-
-export default function HomePage() {
-  return (
-    <AuthGate>
-      <Suspense
-        fallback={
-          <div className="min-h-screen flex items-center justify-center bg-white text-sm text-[#575652]">
-            Loading studio...
-          </div>
-        }
-      >
-        <OverviewContent />
-      </Suspense>
-    </AuthGate>
   );
 }

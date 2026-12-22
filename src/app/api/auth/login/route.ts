@@ -28,7 +28,10 @@ export async function POST(req: Request) {
       ok: true,
       creator: { id: creator.id, email: creator.email, name: creator.name },
     });
-    return attachSessionCookie(res, creator.id);
+    return attachSessionCookie(res, creator.id, {
+      email: creator.email,
+      name: creator.name,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Sign in failed." },
