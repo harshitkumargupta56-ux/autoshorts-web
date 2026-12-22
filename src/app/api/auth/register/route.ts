@@ -1,10 +1,20 @@
 import { NextResponse } from "next/server";
 import { hashPassword } from "@/lib/crypto";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { attachSessionCookie } from "@/lib/session";
 import { createCreatorWithPassword, getCreatorByEmail } from "@/lib/store";
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`register:${ip}`, 8, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many signup attempts. Try again in ${limit.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = (await req.json()) as {
       name?: string;
       email?: string;
@@ -15,15 +25,26 @@ export async function POST(req: Request) {
     const email = (body.email || "").trim().toLowerCase();
     const password = body.password || "";
 
+    const allowedList = (process.env.ALLOWED_ADMIN_EMAILS || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowedList.length > 0 && !allowedList.includes(email)) {
+      return NextResponse.json(
+        { error: "Registration is restricted to authorized admin accounts." },
+        { status: 403 }
+      );
+    }
+
     if (!name || name.length < 2) {
       return NextResponse.json({ error: "Please enter your name." }, { status: 400 });
     }
     if (!email || !email.includes("@")) {
       return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       return NextResponse.json(
-        { error: "Password must be at least 6 characters long." },
+        { error: "Password must be at least 8 characters long." },
         { status: 400 }
       );
     }

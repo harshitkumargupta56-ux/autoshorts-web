@@ -3,7 +3,13 @@ import crypto from "crypto";
 const DEV_FALLBACK_KEY = "autoshorts-local-dev-secret-change-in-production-32bytes";
 
 function getAesKey(): Buffer {
-  const raw = process.env.APP_ENCRYPTION_KEY || DEV_FALLBACK_KEY;
+  const raw = process.env.APP_ENCRYPTION_KEY;
+  if (!raw || raw.length < 16) {
+    if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
+      throw new Error("APP_ENCRYPTION_KEY must be configured in production.");
+    }
+    return crypto.createHash("sha256").update(DEV_FALLBACK_KEY).digest();
+  }
   return crypto.createHash("sha256").update(raw).digest();
 }
 

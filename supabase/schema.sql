@@ -63,3 +63,12 @@ create table if not exists public.jobs (
 create index if not exists idx_channels_creator on public.channels(creator_id);
 create index if not exists idx_jobs_creator_created on public.jobs(creator_id, created_at desc);
 create index if not exists idx_jobs_channel_created on public.jobs(channel_id, created_at desc);
+
+-- Lock down all tables from public/anon browser access (only server-side service_role can access)
+alter table public.creators enable row level security;
+alter table public.channels enable row level security;
+alter table public.jobs enable row level security;
+
+revoke all on public.creators from anon, authenticated;
+revoke all on public.channels from anon, authenticated;
+revoke all on public.jobs from anon, authenticated;

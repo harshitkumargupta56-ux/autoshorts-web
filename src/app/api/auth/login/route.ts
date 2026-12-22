@@ -1,10 +1,20 @@
 import { NextResponse } from "next/server";
 import { verifyPassword } from "@/lib/crypto";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { attachSessionCookie } from "@/lib/session";
 import { getCreatorByEmail } from "@/lib/store";
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`login:${ip}`, 12, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many login attempts. Try again in ${limit.retryAfterSec}s.` },
+        { status: 429 }
+      );
+    }
+
     const body = (await req.json()) as { email?: string; password?: string };
     const email = (body.email || "").trim().toLowerCase();
     const password = body.password || "";
